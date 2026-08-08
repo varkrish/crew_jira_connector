@@ -204,10 +204,18 @@ async def process_webhook(
     if not feature_blocks and classification.has_gherkin:
         feature_blocks = extract_feature_blocks(description)
 
+    # jira_project_key / jira_issue_type / mode / has_gherkin are consumed by the
+    # backend's context-memory hook to build the Jira recall summary. The backend
+    # owns that write because it alone knows the job's owner scope.
     jira_metadata = {
         "jira_issue_key": issue_key,
+        "jira_project_key": issue_key.split("-", 1)[0] if "-" in issue_key else issue_key,
+        "jira_issue_type": issue_type or "",
         "jira_base_url": settings.jira_base_url,
         "jira_issue_url": f"{settings.jira_base_url}/browse/{issue_key}",
+        "mode": classification.mode,
+        "repo_url": final_repo or "",
+        "has_gherkin": bool(feature_blocks),
     }
 
     feature_files: list[Path] = []
@@ -442,6 +450,11 @@ async def _handle_epic_webhook(
         "jira_issue_url": f"{settings.jira_base_url}/browse/{issue_key}",
         "jira_stories": [s.to_metadata_dict() for s in stories],
         "last_completed_story_index": -1,
+        # Consumed by the backend context-memory hook (see the story path above).
+        "jira_issue_type": "Epic",
+        "mode": classification.mode,
+        "repo_url": classification.repo_url or "",
+        "has_gherkin": bool(classification.gherkin_features),
     }
 
     client = CrewClient(settings.crew_studio_url)
